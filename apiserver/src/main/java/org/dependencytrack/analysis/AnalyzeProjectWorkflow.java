@@ -25,6 +25,7 @@ import org.dependencytrack.dex.api.WorkflowSpec;
 import org.dependencytrack.dex.api.failure.TerminalApplicationFailureException;
 import org.dependencytrack.metrics.UpdateProjectMetricsActivity;
 import org.dependencytrack.policy.EvalProjectPoliciesActivity;
+import org.dependencytrack.policy.gate.EnforceProjectPolicyGateActivity;
 import org.dependencytrack.proto.internal.workflow.v1.AnalysisTrigger;
 import org.dependencytrack.proto.internal.workflow.v1.AnalyzeProjectWorkflowArg;
 import org.dependencytrack.proto.internal.workflow.v1.EvalProjectPoliciesArg;
@@ -70,16 +71,21 @@ public final class AnalyzeProjectWorkflow implements Workflow<AnalyzeProjectWork
                             .withArgument(vulnAnalysisArgBuilder.build()))
                     .await();
 
+            final var policyEvaluationArg = EvalProjectPoliciesArg.newBuilder()
+                    .setProjectUuid(arg.getProjectUuid())
+                    .build();
             ctx.activity(EvalProjectPoliciesActivity.class)
-                    .call(EvalProjectPoliciesArg.newBuilder()
-                            .setProjectUuid(arg.getProjectUuid())
-                            .build())
+                    .call(policyEvaluationArg)
                     .await();
 
             ctx.activity(UpdateProjectMetricsActivity.class)
                     .call(UpdateProjectMetricsArg.newBuilder()
                             .setProjectUuid(arg.getProjectUuid())
                             .build())
+                    .await();
+
+            ctx.activity(EnforceProjectPolicyGateActivity.class)
+                    .call(policyEvaluationArg)
                     .await();
 
             ctx.logger().info("Project analysis completed");

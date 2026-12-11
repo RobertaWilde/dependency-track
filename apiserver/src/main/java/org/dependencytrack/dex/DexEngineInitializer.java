@@ -61,6 +61,8 @@ import org.dependencytrack.plugin.runtime.PluginManager;
 import org.dependencytrack.policy.EvalProjectPoliciesActivity;
 import org.dependencytrack.policy.cel.CelPolicyEngine;
 import org.dependencytrack.policy.cel.CelVulnerabilityPolicyEvaluator;
+import org.dependencytrack.policy.gate.EnforceProjectPolicyGateActivity;
+import org.dependencytrack.policy.gate.PolicyGateService;
 import org.dependencytrack.policy.vulnerability.SyncVulnPolicyBundleActivity;
 import org.dependencytrack.policy.vulnerability.SyncVulnPolicyBundleWorkflow;
 import org.dependencytrack.proto.internal.workflow.v1.AnalyzeProjectWorkflowArg;
@@ -249,6 +251,11 @@ public final class DexEngineInitializer implements ServletContextListener {
         registerActivity(
                 engine,
                 new EvalProjectPoliciesActivity(new CelPolicyEngine()),
+                protoConverter(EvalProjectPoliciesArg.class),
+                voidConverter());
+        registerActivity(
+                engine,
+                new EnforceProjectPolicyGateActivity(new PolicyGateService()),
                 protoConverter(EvalProjectPoliciesArg.class),
                 voidConverter());
         registerActivity(

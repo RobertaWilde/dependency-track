@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid80396",
+  "B": "/home/dev/feedback/uid80396",
+  "sha": "d5df496a01297512508051b13bc71ff9cf23b5cc",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "DependencyTrack",
+    "repo": "dependency-track",
+    "sha": "d5df496a01297512508051b13bc71ff9cf23b5cc"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "dependency-track",
+    "cloneUrl": "https://github.com/RobertaWilde/dependency-track.git"
+  },
+  "at": "2026-12-11T00:28:44.232Z"
+}

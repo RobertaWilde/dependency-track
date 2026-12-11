@@ -33,6 +33,7 @@ import org.dependencytrack.dex.engine.api.request.CreateWorkflowRunRequest;
 import org.dependencytrack.dex.testing.WorkflowTestExtension;
 import org.dependencytrack.metrics.UpdateProjectMetricsActivity;
 import org.dependencytrack.policy.EvalProjectPoliciesActivity;
+import org.dependencytrack.policy.gate.EnforceProjectPolicyGateActivity;
 import org.dependencytrack.proto.internal.workflow.v1.AnalyzeProjectWorkflowArg;
 import org.dependencytrack.proto.internal.workflow.v1.EvalProjectPoliciesArg;
 import org.dependencytrack.proto.internal.workflow.v1.UpdateProjectMetricsArg;
@@ -64,12 +65,14 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
     private VulnAnalysisWorkflow vulnAnalysisWorkflowMock;
     private EvalProjectPoliciesActivity evalProjectPoliciesActivityMock;
     private UpdateProjectMetricsActivity updateProjectMetricsActivityMock;
+    private EnforceProjectPolicyGateActivity enforceProjectPolicyGateActivityMock;
 
     @BeforeEach
     void beforeEach() {
         vulnAnalysisWorkflowMock = mock(VulnAnalysisWorkflow.class);
         evalProjectPoliciesActivityMock = mock(EvalProjectPoliciesActivity.class);
         updateProjectMetricsActivityMock = mock(UpdateProjectMetricsActivity.class);
+        enforceProjectPolicyGateActivityMock = mock(EnforceProjectPolicyGateActivity.class);
 
         final DexEngine engine = workflowTest.getEngine();
 
@@ -88,6 +91,8 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
                 evalProjectPoliciesActivityMock, protoConverter(EvalProjectPoliciesArg.class), voidConverter());
         engine.registerActivity(
                 updateProjectMetricsActivityMock, protoConverter(UpdateProjectMetricsArg.class), voidConverter());
+        engine.registerActivity(
+                enforceProjectPolicyGateActivityMock, protoConverter(EvalProjectPoliciesArg.class), voidConverter());
 
         engine.createTaskQueue(new CreateTaskQueueRequest(TaskType.WORKFLOW, "default", 1));
         engine.createTaskQueue(new CreateTaskQueueRequest(TaskType.ACTIVITY, "default", 1));
@@ -136,6 +141,10 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
                 .execute(
                         any(ActivityContext.class),
                         assertArg(arg -> assertThat(arg.getProjectUuid()).isEqualTo(projectUuid.toString())));
+        verify(enforceProjectPolicyGateActivityMock)
+                .execute(
+                        any(ActivityContext.class),
+                        assertArg(arg -> assertThat(arg.getProjectUuid()).isEqualTo(projectUuid.toString())));
     }
 
     @Test
@@ -165,6 +174,7 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
 
         verify(evalProjectPoliciesActivityMock, never()).execute(any(), any());
         verify(updateProjectMetricsActivityMock, never()).execute(any(), any());
+        verify(enforceProjectPolicyGateActivityMock, never()).execute(any(), any());
     }
 
     @Test
@@ -185,6 +195,7 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
 
         verify(vulnAnalysisWorkflowMock).execute(any(), any());
         verify(updateProjectMetricsActivityMock, never()).execute(any(), any());
+        verify(enforceProjectPolicyGateActivityMock, never()).execute(any(), any());
     }
 
     @Test
@@ -205,5 +216,29 @@ class AnalyzeProjectWorkflowTest extends PersistenceCapableTest {
 
         verify(vulnAnalysisWorkflowMock).execute(any(), any());
         verify(evalProjectPoliciesActivityMock).execute(any(), any());
+        verify(enforceProjectPolicyGateActivityMock, never()).execute(any(), any());
+    }
+
+    @Test
+    void shouldFailWhenPolicyGateBlocksProject() throws Exception {
+        doThrow(new TerminalApplicationFailureException("Policy gate blocked project"))
+                .when(enforceProjectPolicyGateActivityMock)
+                .execute(any(), any());
+
+        final UUID runId = workflowTest
+                .getEngine()
+                .createRun(new CreateWorkflowRunRequest<>(AnalyzeProjectWorkflow.class)
+                        .withArgument(AnalyzeProjectWorkflowArg.newBuilder()
+                                .setProjectUuid(UUID.randomUUID().toString())
+                                .build()));
+
+        final var run = workflowTest.awaitRunStatus(runId, WorkflowRunStatus.FAILED);
+        assertThat(run.failure()).isNotNull();
+        assertThat(run.failure().getMessage()).contains("Policy gate blocked project");
+
+        verify(vulnAnalysisWorkflowMock).execute(any(), any());
+        verify(evalProjectPoliciesActivityMock).execute(any(), any());
+        verify(updateProjectMetricsActivityMock).execute(any(), any());
+        verify(enforceProjectPolicyGateActivityMock).execute(any(), any());
     }
 }
